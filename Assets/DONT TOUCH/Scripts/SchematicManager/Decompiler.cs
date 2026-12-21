@@ -148,20 +148,37 @@ public static class Decompiler
 
         if (!string.IsNullOrEmpty(animatorName))
         {
-            Object animatorObject = AssetBundle.GetAllLoadedAssetBundles().FirstOrDefault(x => x.mainAsset.name == animatorName)?.LoadAllAssets().First(x => x is RuntimeAnimatorController);
+            if (animatorName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+                animatorName.Contains("..") || animatorName.Contains("/") || animatorName.Contains("\\"))
+                return false;
+
+            Object animatorObject = AssetBundle.GetAllLoadedAssetBundles()
+                .FirstOrDefault(x => x.mainAsset != null && x.mainAsset.name == animatorName)?
+                .LoadAllAssets()
+                .FirstOrDefault(x => x is RuntimeAnimatorController);
 
             if (animatorObject == null)
             {
-                string path = Path.Combine(_schematicDirectoryPath, animatorName);
-
-                if (!File.Exists(path))
+                string rootPath = Path.GetFullPath(_schematicDirectoryPath);
+                string path = Path.GetFullPath(Path.Combine(rootPath, animatorName));
+                string rootPrefix = rootPath.EndsWith(Path.DirectorySeparatorChar.ToString())
+                    ? rootPath
+                    : rootPath + Path.DirectorySeparatorChar;
+                if (!path.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase) || !File.Exists(path))
                     return false;
 
-                animatorObject = AssetBundle.LoadFromFile(path).LoadAllAssets().First(x => x is RuntimeAnimatorController);
+                AssetBundle bundle = AssetBundle.LoadFromFile(path);
+                if (bundle == null)
+                    return false;
+
+                animatorObject = bundle.LoadAllAssets().FirstOrDefault(x => x is RuntimeAnimatorController);
             }
 
-            animatorController = animatorObject as RuntimeAnimatorController;
-            return true;
+            if (animatorObject is RuntimeAnimatorController controller)
+            {
+                animatorController = controller;
+                return true;
+            }
         }
 
         return false;
@@ -227,8 +244,11 @@ public static class Decompiler
 
         foreach (KeyValuePair<int, SerializableRigidbody> dict in JsonConvert.DeserializeObject<Dictionary<int, SerializableRigidbody>>(File.ReadAllText(rigidbodyPath)))
         {
-            if (!_objectFromId[dict.Key].gameObject.TryGetComponent(out Rigidbody rigidbody))
-                rigidbody = _objectFromId[dict.Key].gameObject.AddComponent<Rigidbody>();
+            if (!_objectFromId.TryGetValue(dict.Key, out Transform targetTransform))
+                continue;
+
+            if (!targetTransform.gameObject.TryGetComponent(out Rigidbody rigidbody))
+                rigidbody = targetTransform.gameObject.AddComponent<Rigidbody>();
 
             rigidbody.isKinematic = dict.Value.IsKinematic;
             rigidbody.useGravity = dict.Value.UseGravity;

@@ -47,8 +47,10 @@ public class LightComponent : SchematicBlock
         gameObject = light.gameObject;
 
         light.color = PrimitiveComponent.GetColorFromString(block.Properties["Color"].ToString());
-        light.intensity = Convert.ToSingle(block.Properties["Intensity"]) / GameIntensityMultiplier;
-        light.range = Convert.ToSingle(block.Properties["Range"]) / GameRangeMultiplier;
+        float intensityMult = Mathf.Approximately(GameIntensityMultiplier, 0f) ? 1f : GameIntensityMultiplier;
+        float rangeMult = Mathf.Approximately(GameRangeMultiplier, 0f) ? 1f : GameRangeMultiplier;
+        light.intensity = Convert.ToSingle(block.Properties["Intensity"]) / intensityMult;
+        light.range = Convert.ToSingle(block.Properties["Range"]) / rangeMult;
 
 		if (block.Properties.TryGetValue("Shadows", out object shadows))
 		{

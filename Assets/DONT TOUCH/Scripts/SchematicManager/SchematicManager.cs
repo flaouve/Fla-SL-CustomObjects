@@ -41,10 +41,18 @@ public class SchematicManager : EditorWindow
     [MenuItem("SchematicManager/Open schematics directory")]
     private static void OpenDirectory()
     {
-        if (!Directory.Exists(Config.ExportPath))
-            Directory.CreateDirectory(Config.ExportPath);
+        if (string.IsNullOrWhiteSpace(Config.ExportPath))
+            return;
 
-        System.Diagnostics.Process.Start(Config.ExportPath);
+        string fullPath = Path.GetFullPath(Config.ExportPath);
+        if (!Directory.Exists(fullPath))
+            Directory.CreateDirectory(fullPath);
+
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+        {
+            FileName = fullPath,
+            UseShellExecute = true,
+        });
     }
 
     private static void LogPlayModeState(PlayModeStateChange state)

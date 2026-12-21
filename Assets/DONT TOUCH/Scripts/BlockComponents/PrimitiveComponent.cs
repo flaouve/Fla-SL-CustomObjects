@@ -78,6 +78,9 @@ public class PrimitiveComponent : SchematicBlock
 
     public static Color GetColorFromString(string colorText)
     {
+        if (string.IsNullOrEmpty(colorText))
+            return Color.magenta * 3f;
+
         Color color = new(-1f, -1f, -1f);
         string[] charTab = colorText.Split(':');
         if (charTab.Length >= 4)

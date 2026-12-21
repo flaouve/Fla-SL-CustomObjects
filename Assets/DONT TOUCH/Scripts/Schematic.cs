@@ -128,8 +128,25 @@ public class Schematic : SchematicBlock
 
     private void SetupOutput(out string schematicDirectoryPath)
     {
-        string parentDirectoryPath = Directory.Exists(Config.ExportPath) ? Config.ExportPath : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "MapEditorReborn_CompiledSchematics");
-        schematicDirectoryPath = Path.Combine(parentDirectoryPath, name);
+        if (string.IsNullOrWhiteSpace(name) ||
+            name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+            name == "." || name == ".." ||
+            name.Contains("..") || name.Contains("/") || name.Contains("\\"))
+        {
+            throw new ArgumentException($"Invalid schematic name for export path: '{name}'");
+        }
+
+        string parentDirectoryPath = Path.GetFullPath(
+            Directory.Exists(Config.ExportPath)
+                ? Config.ExportPath
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "MapEditorReborn_CompiledSchematics"));
+        schematicDirectoryPath = Path.GetFullPath(Path.Combine(parentDirectoryPath, name));
+
+        string parentPrefix = parentDirectoryPath.EndsWith(Path.DirectorySeparatorChar.ToString())
+            ? parentDirectoryPath
+            : parentDirectoryPath + Path.DirectorySeparatorChar;
+        if (!schematicDirectoryPath.StartsWith(parentPrefix, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"Resolved schematic output path escapes export root: '{schematicDirectoryPath}'");
 
         if (!Directory.Exists(parentDirectoryPath))
             Directory.CreateDirectory(parentDirectoryPath);
@@ -137,8 +154,9 @@ public class Schematic : SchematicBlock
         if (Directory.Exists(schematicDirectoryPath))
             DeleteDirectory(schematicDirectoryPath);
 
-        if (File.Exists($"{schematicDirectoryPath}.zip"))
-            File.Delete($"{schematicDirectoryPath}.zip");
+        string zipPath = $"{schematicDirectoryPath}.zip";
+        if (File.Exists(zipPath))
+            File.Delete(zipPath);
 
         Directory.CreateDirectory(schematicDirectoryPath);
     }

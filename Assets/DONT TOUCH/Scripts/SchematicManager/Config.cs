@@ -25,10 +25,18 @@ public class Config
 
     public bool ZipCompiledSchematics { get; set; } = false;
 
-    public static bool operator ==(Config config, Config other) =>
-        config.OpenDirectoryAfterCompiling == other.OpenDirectoryAfterCompiling &&
-        config.ExportPath == other.ExportPath &&
-        config.ZipCompiledSchematics == other.ZipCompiledSchematics;
+    public static bool operator ==(Config config, Config other)
+    {
+        if (ReferenceEquals(config, other))
+            return true;
+
+        if (ReferenceEquals(config, null) || ReferenceEquals(other, null))
+            return false;
+
+        return config.OpenDirectoryAfterCompiling == other.OpenDirectoryAfterCompiling &&
+               config.ExportPath == other.ExportPath &&
+               config.ZipCompiledSchematics == other.ZipCompiledSchematics;
+    }
 
     public static bool operator !=(Config config, Config other) => !(config == other);
 }

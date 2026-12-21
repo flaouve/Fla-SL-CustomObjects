@@ -13,20 +13,21 @@ public class WaypointComponent : SchematicBlock
 
 	public override void Compile(SchematicBlockData block)
 	{
-		base.Compile(block);
 		block.Properties = new Dictionary<string, object>
 		{
 			{ "Priority", Priority },
 		};
+		base.Compile(block);
 	}
 
 	public override void Decompile(ref GameObject gameObject, SchematicBlockData block, Transform parent)
 	{
 		gameObject = Create<GameObject>("Assets/Resources/Blocks/Waypoint.prefab");
-		base.Decompile(ref gameObject, block, parent);
+		WaypointComponent waypointComponent = gameObject.GetComponent<WaypointComponent>();
+		if (waypointComponent != null && block.Properties != null && block.Properties.TryGetValue("Priority", out object priority))
+			waypointComponent.Priority = Convert.ToInt32(priority);
 
-		if (block.Properties != null && block.Properties.TryGetValue("Priority", out object priority))
-			Priority = Convert.ToInt32(priority);
+		base.Decompile(ref gameObject, block, parent);
 	}
 
 	private void Start()
