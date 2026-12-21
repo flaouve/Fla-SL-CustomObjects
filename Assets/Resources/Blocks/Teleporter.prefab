@@ -67,7 +67,7 @@ MonoBehaviour:
   - ChaosRepressor
   - ChaosMarauder
   - Tutorial
-  Cooldown: 10
+  Cooldown: 5
   TeleportFlags: 1
   LockOnEvent: 0
   PlaySoundOnTeleport: 0

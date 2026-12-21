@@ -56,5 +56,30 @@ namespace FlaSLCustomObjects.Tests.EditMode.Blocks
             Assert.AreEqual(0.25f, restored.Color.b, 0.02f);
             Assert.AreEqual(0.8f, restored.Color.a, 0.02f);
         }
+
+        [TestCase(PrimitiveToyType.Cone)]
+        [TestCase(PrimitiveToyType.Triangle)]
+        [TestCase(PrimitiveToyType.TriangleSolid)]
+        [TestCase(PrimitiveToyType.Triangle90)]
+        [TestCase(PrimitiveToyType.Triangle90Solid)]
+        public void CompileAndDecompile_SupportsNew150PrimitiveTypes(PrimitiveToyType expectedType)
+        {
+            GameObject sourceGo = Track(SchematicBlock.Create<GameObject>($"Assets/Resources/Blocks/Primitives/{expectedType}.prefab"));
+            sourceGo.transform.SetParent(ParentObject.transform);
+            PrimitiveComponent source = sourceGo.GetComponent<PrimitiveComponent>();
+
+            SchematicBlockData data = new SchematicBlockData();
+            source.Compile(data);
+
+            Assert.AreEqual(BlockType.Primitive, data.BlockType);
+            Assert.AreEqual(expectedType, data.Properties["PrimitiveType"]);
+
+            GameObject decompiledGo = null;
+            source.Decompile(ref decompiledGo, RoundTripJson(data), ParentObject.transform);
+            Track(decompiledGo);
+
+            Assert.IsNotNull(decompiledGo);
+            Assert.AreEqual(expectedType.ToString(), decompiledGo.tag);
+        }
     }
 }

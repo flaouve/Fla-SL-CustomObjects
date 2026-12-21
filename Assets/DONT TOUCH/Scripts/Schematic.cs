@@ -19,13 +19,13 @@ public class Schematic : SchematicBlock
             Debug.LogWarning("[MER] UYARI: Animator bileşeni Kök (Root) nesne üzerinde bulundu! Kök nesneler şematik bloğu olmadığı için animasyon derlenemez. Lütfen Animator bileşenini altındaki bir boş objeye (Empty block) taşıyın.");
         }
 
+        ValidateTeleportIds();
         SetupOutput(out string schematicDirectoryPath);
 
         int rootObjectId = transform.GetInstanceID();
         BlockList.RootObjectId = rootObjectId;
         BlockList.Blocks.Clear();
         RigidbodyDictionary.Clear();
-        Teleports.Clear();
 
         if (TryGetComponent(out Rigidbody rigidbody))
             RigidbodyDictionary.Add(rootObjectId, new SerializableRigidbody(rigidbody));
@@ -81,11 +81,6 @@ public class Schematic : SchematicBlock
                 JsonConvert.SerializeObject(RigidbodyDictionary, Formatting.Indented,
                     new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore }));
 
-        if (Teleports.Count > 0)
-            File.WriteAllText(Path.Combine(schematicDirectoryPath, $"{name}-Teleports.json"),
-                JsonConvert.SerializeObject(Teleports, Formatting.Indented,
-                    new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore }));
-
         if (Config.ZipCompiledSchematics)
         {
             System.IO.Compression.ZipFile.CreateFromDirectory(schematicDirectoryPath, $"{schematicDirectoryPath}.zip",
@@ -124,6 +119,25 @@ public class Schematic : SchematicBlock
         };
 
         // return false;
+    }
+
+    private void ValidateTeleportIds()
+    {
+        Dictionary<string, TeleportComponent> seen = new Dictionary<string, TeleportComponent>();
+
+        foreach (TeleportComponent teleport in GetComponentsInChildren<TeleportComponent>())
+        {
+            if (teleport.CompareTag("EditorOnly"))
+                continue;
+
+            if (string.IsNullOrEmpty(teleport.Id))
+                throw new Exception($"Teleport {teleport.name} has an empty Id. Use \"Regenerate Id\" on it.");
+
+            if (seen.TryGetValue(teleport.Id, out TeleportComponent other))
+                throw new Exception($"Teleports {other.name} and {teleport.name} have the same Id ({teleport.Id}). Use \"Regenerate Id\" on one of them.");
+
+            seen.Add(teleport.Id, teleport);
+        }
     }
 
     private void SetupOutput(out string schematicDirectoryPath)
@@ -182,7 +196,6 @@ public class Schematic : SchematicBlock
 
     internal readonly SchematicObjectDataList BlockList = new SchematicObjectDataList();
     internal readonly Dictionary<int, SerializableRigidbody> RigidbodyDictionary = new Dictionary<int, SerializableRigidbody>();
-    internal readonly List<SerializableTeleport> Teleports = new List<SerializableTeleport>();
 
     private static BuildAssetBundleOptions AssetBundleBuildOptions => BuildAssetBundleOptions.ChunkBasedCompression |
                                                                       BuildAssetBundleOptions.ForceRebuildAssetBundle |
