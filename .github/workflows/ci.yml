@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - 'chore/**'
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  static-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run C#, prefab, and asset integrity checks
+        run: |
+          python3 - <<'PY'
+          import os, re, sys
+
+          errors = []
+
+          # 1. Check brace/paren balance across C# files
+          for root, _, files in os.walk("Assets"):
+              for fn in files:
+                  if not fn.endswith(".cs"):
+                      continue
+                  path = os.path.join(root, fn)
+                  with open(path, "r", encoding="utf-8-sig") as fh:
+                      src = fh.read()
+                  cleaned = re.sub(r"//.*", "", src)
+                  cleaned = re.sub(r"/\*.*?\*/", "", cleaned, flags=re.S)
+                  cleaned = re.sub(r'"(\\.|[^"\\])*"', '""', cleaned)
+                  if cleaned.count("{") != cleaned.count("}"):
+                      errors.append(f"Brace mismatch in {path}")
+                  if cleaned.count("(") != cleaned.count(")"):
+                      errors.append(f"Paren mismatch in {path}")
+
+          # 2. Check all TestCase paths in AssetIntegrityTests.cs exist
+          test_file = "Assets/Editor/Tests/AssetIntegrityTests.cs"
+          if os.path.exists(test_file):
+              with open(test_file, "r", encoding="utf-8-sig") as fh:
+                  for m in re.finditer(r'\[TestCase\("([^"]+)"\)\]', fh.read()):
+                      p = m.group(1)
+                      if not os.path.exists(p):
+                          errors.append(f"Missing asset referenced by AssetIntegrityTests: {p}")
+                      if not os.path.exists(p + ".meta"):
+                          errors.append(f"Missing .meta for asset: {p}")
+
+          # 3. Verify 15.0 primitive prefabs reference their mesh GUIDs and tags
+          for name in ["Cone", "Triangle", "TriangleSolid", "Triangle90", "Triangle90Solid"]:
+              fbx_meta = f"Assets/Resources/Meshes/{name}.fbx.meta"
+              prefab = f"Assets/Resources/Blocks/Primitives/{name}.prefab"
+              with open(fbx_meta, "r", encoding="utf-8") as fh:
+                  m = re.search(r"guid:\s*([0-9a-f]+)", fh.read())
+                  guid = m.group(1) if m else None
+              if not guid:
+                  errors.append(f"No GUID in {fbx_meta}")
+                  continue
+              with open(prefab, "r", encoding="utf-8") as fh:
+                  ptext = fh.read()
+              if guid not in ptext:
+                  errors.append(f"{prefab} does not reference {name}.fbx GUID {guid}")
+              if f"m_TagString: {name}" not in ptext:
+                  errors.append(f"{prefab} missing m_TagString: {name}")
+
+          # 4. Verify Teleporter.prefab references TeleportComponent.cs GUID
+          with open("Assets/DONT TOUCH/Scripts/BlockComponents/TeleportComponent.cs.meta", "r", encoding="utf-8") as fh:
+              tp_guid = re.search(r"guid:\s*([0-9a-f]+)", fh.read()).group(1)
+          with open("Assets/Resources/Blocks/Teleporter.prefab", "r", encoding="utf-8") as fh:
+              if tp_guid not in fh.read():
+                  errors.append(f"Teleporter.prefab missing TeleportComponent GUID {tp_guid}")
+
+          if errors:
+              print("CI static checks failed:")
+              for e in errors:
+                  print(" -", e)
+              sys.exit(1)
+
+          print("All CI static checks passed.")
+          PY
