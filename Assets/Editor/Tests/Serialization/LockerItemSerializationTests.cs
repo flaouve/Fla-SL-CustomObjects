@@ -1,3 +1,4 @@
+using Newtonsoft.Json;
 using NUnit.Framework;
 
 namespace FlaSLCustomObjects.Tests.EditMode.Serialization
@@ -5,48 +6,43 @@ namespace FlaSLCustomObjects.Tests.EditMode.Serialization
     public class LockerItemSerializationTests
     {
         [Test]
-        public void StandardItem_RoundTripsThroughSerializableLockerItem()
+        public void LockerLoot_RoundTripsThroughJson()
         {
-            LockerItem original = new LockerItem
+            LockerLoot original = new LockerLoot
             {
-                ItemType = ItemType.Medkit,
-                CustomItem = string.Empty,
-                Count = 3,
-                Chance = 75f
+                TargetItem = ItemType.Medkit,
+                RemainingUses = 2,
+                MinPerChamber = 1,
+                MaxPerChamber = 3,
+                ProbabilityPoints = 10,
             };
 
-            SerializableLockerItem serialized = new SerializableLockerItem(original);
+            string json = JsonConvert.SerializeObject(original);
+            LockerLoot restored = JsonConvert.DeserializeObject<LockerLoot>(json);
 
-            Assert.AreEqual(nameof(ItemType.Medkit), serialized.Item);
-            Assert.AreEqual(3u, serialized.Count);
-            Assert.AreEqual(75f, serialized.Chance);
-
-            LockerItem restored = new LockerItem(serialized);
-
-            Assert.AreEqual(ItemType.Medkit, restored.ItemType);
-            Assert.IsNull(restored.CustomItem);
-            Assert.AreEqual(3u, restored.Count);
-            Assert.AreEqual(75f, restored.Chance);
+            Assert.AreEqual(ItemType.Medkit, restored.TargetItem);
+            Assert.AreEqual(2, restored.RemainingUses);
+            Assert.AreEqual(1, restored.MinPerChamber);
+            Assert.AreEqual(3, restored.MaxPerChamber);
+            Assert.AreEqual(10, restored.ProbabilityPoints);
         }
 
         [Test]
-        public void CustomItem_TakesPrecedenceAndRoundTrips()
+        public void LockerChamber_RoundTripsThroughJson()
         {
-            LockerItem original = new LockerItem
+            LockerChamber original = new LockerChamber
             {
-                ItemType = ItemType.KeycardJanitor,
-                CustomItem = "CustomSuperCard",
-                Count = 1,
-                Chance = 50f
+                AcceptableItems = { ItemType.Coin, ItemType.KeycardJanitor },
+                RequiredPermissions = KeycardPermissions.Checkpoints,
+                IsOpen = true,
             };
 
-            SerializableLockerItem serialized = new SerializableLockerItem(original);
-            Assert.AreEqual("CustomSuperCard", serialized.Item);
+            string json = JsonConvert.SerializeObject(original);
+            LockerChamber restored = JsonConvert.DeserializeObject<LockerChamber>(json);
 
-            LockerItem restored = new LockerItem(serialized);
-            Assert.AreEqual("CustomSuperCard", restored.CustomItem);
-            Assert.AreEqual(1u, restored.Count);
-            Assert.AreEqual(50f, restored.Chance);
+            CollectionAssert.AreEqual(original.AcceptableItems, restored.AcceptableItems);
+            Assert.AreEqual(KeycardPermissions.Checkpoints, restored.RequiredPermissions);
+            Assert.IsTrue(restored.IsOpen);
         }
     }
 }

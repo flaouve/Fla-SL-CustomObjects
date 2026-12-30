@@ -27,6 +27,8 @@ public static class Decompiler
             Dict.Add(BlockType.Text, gameObject.AddComponent<TextComponent>());
             Dict.Add(BlockType.Interactable, gameObject.AddComponent<InteractableComponent>());
             Dict.Add(BlockType.Waypoint, gameObject.AddComponent<WaypointComponent>());
+            Dict.Add(BlockType.Door, gameObject.AddComponent<DoorComponent>());
+            Dict.Add(BlockType.Speaker, gameObject.AddComponent<SpeakerComponent>());
 
             return this;
 		}
@@ -37,49 +39,121 @@ public static class Decompiler
     [MenuItem("SchematicManager/Import Schematic/JSON")]
     private static void ImportSchematicJson()
     {
-        string importPath = SchematicManager.Config.ExportPath;
-        if (!Directory.Exists(importPath))
-            Directory.CreateDirectory(importPath);
-
-        string jsonFilePath = EditorUtility.OpenFilePanelWithFilters("Select json with the schemaitc", importPath, new string[] { "Schematic", "json" });
-        if (string.IsNullOrEmpty(jsonFilePath))
-        {
-            Debug.LogError("Invalid schematic file. Path is empty.");
-            return;
-        }
-
-        _schematicDirectoryPath = null;
-        _schematicName = Path.GetFileNameWithoutExtension(jsonFilePath);
-        _schematicData = JsonConvert.DeserializeObject<SchematicObjectDataList>(File.ReadAllText(jsonFilePath));
-
-        PortBack();
+        string path = EditorUtility.OpenFilePanelWithFilters("Select the .json file of the schematic", GetImportPath(), new[] { "Schematic", "json" });
+        if (!string.IsNullOrEmpty(path))
+            ImportJson(path, null);
     }
 
     [MenuItem("SchematicManager/Import Schematic/Folder")]
     private static void ImportSchematicFolder()
     {
+        string path = EditorUtility.OpenFolderPanel("Select folder with the schematic", GetImportPath(), "");
+        if (!string.IsNullOrEmpty(path))
+            ImportFolder(path);
+    }
+
+    private static string GetImportPath()
+    {
         string importPath = SchematicManager.Config.ExportPath;
         if (!Directory.Exists(importPath))
             Directory.CreateDirectory(importPath);
 
-        _schematicDirectoryPath = EditorUtility.OpenFolderPanel("Select folder with the schematic", importPath, "");
-        if (string.IsNullOrEmpty(_schematicDirectoryPath))
+        return importPath;
+    }
+
+    /// <summary>
+    /// Imports a schematic to the open scene.
+    /// </summary>
+    /// <param name="path">The folder of the schematic, its .json file or a .zip archive.</param>
+    /// <param name="importedNames">Names of the imported schematics are added here. A .zip can have more than one.</param>
+    /// <returns>False if there is nothing to import. The reason is in the console.</returns>
+    public static bool Import(string path, List<string> importedNames)
+    {
+        if (Directory.Exists(path))
+            return ImportFolder(path, importedNames);
+
+        if (!File.Exists(path))
         {
-            Debug.LogError("Invalid schematic directory. Path is empty.");
-            return;
+            Debug.LogError($"\"{path}\" doesn't exist.");
+            return false;
         }
 
-        _schematicName = Path.GetFileNameWithoutExtension(_schematicDirectoryPath);
-        string jsonFilePath = Path.Combine(_schematicDirectoryPath, $"{_schematicName}.json");
-        if (!File.Exists(jsonFilePath))
+        switch (Path.GetExtension(path).ToLowerInvariant())
         {
-            Debug.LogError("No json file found in the schematic directory!");
-            return;
+            case ".zip":
+                return ImportZip(path, importedNames);
+
+            case ".json":
+                // Animations, rigidbodies and sounds are in the other files of the schematic's folder.
+                string directory = Path.GetDirectoryName(Path.GetFullPath(path));
+                return ImportJson(path, Path.GetFileName(directory) == Path.GetFileNameWithoutExtension(path) ? directory : null, importedNames);
+
+            default:
+                Debug.LogError($"\"{path}\" is not a schematic. Choose a schematic folder, a .zip or a .json file.");
+                return false;
+        }
+    }
+
+    private static bool ImportFolder(string path, List<string> importedNames = null)
+    {
+        path = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+        string jsonFilePath = Path.Combine(path, $"{Path.GetFileName(path)}.json");
+        if (File.Exists(jsonFilePath))
+            return ImportJson(jsonFilePath, path, importedNames);
+
+        Debug.LogError($"No json file found in the schematic directory! It should be \"{jsonFilePath}\".");
+        return false;
+    }
+
+    private static bool ImportZip(string path, List<string> importedNames)
+    {
+        string directory = Path.Combine(Path.GetTempPath(), $"SL-CustomObjects-{Guid.NewGuid()}");
+
+        try
+        {
+            ExtractZipSafely(path, directory);
+
+            // The archive can have a different name than the schematic, e.g. when it was downloaded twice.
+            string[] jsonFilePaths = Directory.GetFiles(directory, "*.json", SearchOption.AllDirectories)
+                .Where(x => !x.EndsWith("-Rigidbodies.json") && !x.EndsWith("-Teleports.json") && !Path.GetFileName(x).StartsWith("."))
+                .ToArray();
+
+            if (jsonFilePaths.Length == 0)
+                Debug.LogError($"There is no schematic in \"{path}\".");
+
+            bool isImported = jsonFilePaths.Length > 0;
+            foreach (string jsonFilePath in jsonFilePaths)
+                isImported &= ImportJson(jsonFilePath, Path.GetDirectoryName(jsonFilePath), importedNames);
+
+            return isImported;
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, true);
+        }
+    }
+
+    /// <param name="jsonFilePath">The file with the blocks.</param>
+    /// <param name="directoryPath">The folder with animations, rigidbodies and sounds, or null to import only the blocks.</param>
+    /// <param name="importedNames">The name of the schematic is added here if it was imported.</param>
+    private static bool ImportJson(string jsonFilePath, string directoryPath, List<string> importedNames = null)
+    {
+        SchematicObjectDataList data = JsonConvert.DeserializeObject<SchematicObjectDataList>(File.ReadAllText(jsonFilePath));
+        if (data?.Blocks == null || data.Blocks.Count == 0)
+        {
+            Debug.LogError($"There are no blocks in \"{jsonFilePath}\".");
+            return false;
         }
 
-        _schematicData = JsonConvert.DeserializeObject<SchematicObjectDataList>(File.ReadAllText(jsonFilePath));
+        _schematicDirectoryPath = directoryPath;
+        _schematicName = Path.GetFileNameWithoutExtension(jsonFilePath);
+        _schematicData = data;
 
         PortBack();
+        importedNames?.Add(Path.GetFileNameWithoutExtension(jsonFilePath));
+        return true;
     }
 
     private static void PortBack()
@@ -89,22 +163,34 @@ public static class Decompiler
         {
             { _schematicData.RootObjectId, _rootTransform },
         };
+        _animatedObjects = new List<(string, GameObject)>();
 
         System.Diagnostics.Stopwatch stopwatch = System.Diagnostics.Stopwatch.StartNew();
         Debug.Log("<color=#FFFF00>Importing schematic...</color>");
 
         _schematicBuilder = new GameObject("SchematicBuilder").AddComponent<SchematicBuilder>().Init();
 
-        CreateRecursiveFromID(_schematicData.RootObjectId, _schematicData.Blocks, _rootTransform);
-        LinkTeleports();
+        try
+        {
+            CreateRecursiveFromID(_schematicData.RootObjectId, _schematicData.Blocks, _rootTransform);
+            LinkTeleports();
 
-        if (_schematicDirectoryPath != null)
-            AddRigidbodies();
+            if (_schematicDirectoryPath != null)
+            {
+                AddAnimators();
+                AddRigidbodies();
+                AddSounds();
+            }
 
-        Debug.Log($"<color=#00FF00>Successfully imported <b>{_schematicName}</b> schematic in {stopwatch.ElapsedMilliseconds} ms!</color>");
-        NullifyFields();
-
-		Object.DestroyImmediate(_schematicBuilder.gameObject);
+            Selection.activeTransform = _rootTransform;
+            Debug.Log($"<color=#00FF00>Successfully imported <b>{_schematicName}</b> schematic in {stopwatch.ElapsedMilliseconds} ms!</color>");
+        }
+        finally
+        {
+            // The builder's components throw exceptions on every update if it stays in the scene.
+            NullifyFields();
+            Object.DestroyImmediate(_schematicBuilder.gameObject);
+        }
     }
 
     private static void CreateRecursiveFromID(int id, List<SchematicBlockData> blocks, Transform parentGameObject)
@@ -134,52 +220,94 @@ public static class Decompiler
 			_objectFromId.Add(block.ObjectId, gameObject.transform);
 		}
 
-		if (_schematicDirectoryPath != null && TryGetAnimatorController(block.AnimatorName, out RuntimeAnimatorController animatorController))
-            gameObject.AddComponent<Animator>().runtimeAnimatorController = animatorController;
+		if (!string.IsNullOrEmpty(block.AnimatorName))
+            _animatedObjects.Add((block.AnimatorName, gameObject));
 
         return gameObject.transform;
     }
 
-    private static bool TryGetAnimatorController(string animatorName, out RuntimeAnimatorController animatorController)
+    // Recovering animations needs the names of all animated children, so this has to be done after creating the blocks.
+    private static void AddAnimators()
     {
-        animatorController = null;
-
-        if (!string.IsNullOrEmpty(animatorName))
+        foreach (IGrouping<string, GameObject> group in _animatedObjects.GroupBy(x => x.AnimatorName, x => x.GameObject))
         {
-            if (animatorName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+            string animatorName = group.Key;
+            if (string.IsNullOrEmpty(animatorName) ||
+                animatorName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
                 animatorName.Contains("..") || animatorName.Contains("/") || animatorName.Contains("\\"))
-                return false;
-
-            Object animatorObject = AssetBundle.GetAllLoadedAssetBundles()
-                .FirstOrDefault(x => x.mainAsset != null && x.mainAsset.name == animatorName)?
-                .LoadAllAssets()
-                .FirstOrDefault(x => x is RuntimeAnimatorController);
-
-            if (animatorObject == null)
             {
-                string rootPath = Path.GetFullPath(_schematicDirectoryPath);
-                string path = Path.GetFullPath(Path.Combine(rootPath, animatorName));
-                string rootPrefix = rootPath.EndsWith(Path.DirectorySeparatorChar.ToString())
-                    ? rootPath
-                    : rootPath + Path.DirectorySeparatorChar;
-                if (!path.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase) || !File.Exists(path))
-                    return false;
-
-                AssetBundle bundle = AssetBundle.LoadFromFile(path);
-                if (bundle == null)
-                    return false;
-
-                animatorObject = bundle.LoadAllAssets().FirstOrDefault(x => x is RuntimeAnimatorController);
+                Debug.LogWarning($"Skipped invalid animator file name \"{animatorName}\".");
+                continue;
             }
 
-            if (animatorObject is RuntimeAnimatorController controller)
+            string rootPath = Path.GetFullPath(_schematicDirectoryPath);
+            string path = Path.GetFullPath(Path.Combine(rootPath, animatorName));
+            string rootPrefix = rootPath.EndsWith(Path.DirectorySeparatorChar.ToString())
+                ? rootPath
+                : rootPath + Path.DirectorySeparatorChar;
+            if (!path.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase) || !File.Exists(path))
+                continue;
+
+            RuntimeAnimatorController controller = GetAnimatorController(path, group.ToArray());
+            if (controller == null)
             {
-                animatorController = controller;
-                return true;
+                Debug.LogWarning($"The file \"{group.Key}\" has no animator controller. Blocks that use it won't be animated.");
+                continue;
             }
+
+            foreach (GameObject gameObject in group)
+                gameObject.AddComponent<Animator>().runtimeAnimatorController = controller;
         }
+    }
 
-        return false;
+    private static RuntimeAnimatorController GetAnimatorController(string path, GameObject[] targets)
+    {
+        AssetBundle bundle = AssetBundle.LoadFromFile(path);
+        if (bundle == null)
+            return null;
+
+        if (AnimationSource.TryRestore(bundle, _schematicName, out RuntimeAnimatorController controller))
+            return controller;
+
+        // Nothing to recover, e.g. the file was made from a controller that wasn't saved in the project.
+        RuntimeAnimatorController builtController = bundle.LoadAllAssets<RuntimeAnimatorController>().FirstOrDefault();
+        if (builtController == null)
+            return null;
+
+        string folder = AnimationSource.GetImportFolder(_schematicName, Path.GetFileName(path));
+        return AnimationRecovery.TryRecover(path, folder, targets, out controller) ? controller : builtController;
+    }
+
+    private static void ExtractZipSafely(string zipPath, string destinationDirectory)
+    {
+        string destRoot = Path.GetFullPath(destinationDirectory);
+        string destPrefix = destRoot.EndsWith(Path.DirectorySeparatorChar.ToString())
+            ? destRoot
+            : destRoot + Path.DirectorySeparatorChar;
+
+        Directory.CreateDirectory(destRoot);
+
+        using System.IO.Compression.ZipArchive archive = System.IO.Compression.ZipFile.OpenRead(zipPath);
+        foreach (System.IO.Compression.ZipArchiveEntry entry in archive.Entries)
+        {
+            string destinationPath = Path.GetFullPath(Path.Combine(destRoot, entry.FullName));
+            if (!destinationPath.StartsWith(destPrefix, StringComparison.OrdinalIgnoreCase))
+                throw new IOException($"Archive entry \"{entry.FullName}\" escapes the extraction directory.");
+
+            if (string.IsNullOrEmpty(entry.Name))
+            {
+                Directory.CreateDirectory(destinationPath);
+                continue;
+            }
+
+            string parentDir = Path.GetDirectoryName(destinationPath);
+            if (!string.IsNullOrEmpty(parentDir))
+                Directory.CreateDirectory(parentDir);
+
+            using Stream entryStream = entry.Open();
+            using FileStream fileStream = File.Create(destinationPath);
+            entryStream.CopyTo(fileStream);
+        }
     }
 
     private static void LinkTeleports()
@@ -195,7 +323,6 @@ public static class Decompiler
             {
                 if (target == null || string.IsNullOrEmpty(target.Id))
                     continue;
-
                 // Targets outside this schematic (e.g. map teleports) stay as a plain Id.
                 target.Teleport = teleports.FirstOrDefault(x => x != teleport && x.Id == target.Id);
             }
@@ -223,6 +350,15 @@ public static class Decompiler
         }
     }
 
+    private static void AddSounds()
+    {
+        foreach (SchematicBlockData block in _schematicData.Blocks)
+        {
+            if (block.BlockType == BlockType.Speaker && block.Properties.TryGetValue("AudioFile", out object audioFile))
+                _objectFromId[block.ObjectId].GetComponent<AudioSource>().clip = AudioFiles.Import(_schematicDirectoryPath, _schematicName, audioFile.ToString());
+        }
+    }
+
     private static void NullifyFields()
     {
         _rootTransform = null;
@@ -230,6 +366,7 @@ public static class Decompiler
         _schematicDirectoryPath = null;
         _schematicData = null;
         _objectFromId = null;
+        _animatedObjects = null;
         AssetBundle.UnloadAllAssetBundles(false);
     }
 
@@ -238,5 +375,6 @@ public static class Decompiler
     private static string _schematicDirectoryPath;
     private static SchematicObjectDataList _schematicData;
     private static Dictionary<int, Transform> _objectFromId;
+    private static List<(string AnimatorName, GameObject GameObject)> _animatedObjects;
 }
 

@@ -12,21 +12,28 @@ namespace FlaSLCustomObjects.Tests.EditMode
             {
                 OpenDirectoryAfterCompiling = true,
                 ExportPath = Path.Combine(Path.GetTempPath(), "mer_export_test"),
-                ZipCompiledSchematics = true
+                ZipCompiledSchematics = true,
+                HideUnityObjects = false
             };
 
             Config copy = new Config(original);
 
             Assert.IsTrue(original == copy);
             Assert.IsFalse(original != copy);
+            Assert.IsTrue(original.HasSameSettings(copy));
 
             copy.ZipCompiledSchematics = false;
 
             Assert.IsFalse(original == copy);
             Assert.IsTrue(original != copy);
+            Assert.IsFalse(original.HasSameSettings(copy));
 
             copy.CopyProperties(original);
             Assert.IsTrue(original == copy);
+
+            copy.HideUnityObjects = true;
+            Assert.IsFalse(original == copy);
+            Assert.IsFalse(original.HasSameSettings(copy));
         }
 
         [Test]
