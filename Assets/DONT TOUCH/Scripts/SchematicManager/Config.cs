@@ -3,6 +3,8 @@ using System.IO;
 
 public class Config
 {
+    public static string DefaultExportPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "MapEditorReborn_CompiledSchematics");
+
     public Config()
     {
     }
@@ -15,15 +17,18 @@ public class Config
         OpenDirectoryAfterCompiling = source.OpenDirectoryAfterCompiling;
         ExportPath = source.ExportPath;
         ZipCompiledSchematics = source.ZipCompiledSchematics;
+        HideUnityObjects = source.HideUnityObjects;
 
         return this;
     }
 
     public bool OpenDirectoryAfterCompiling { get; set; } = false;
 
-    public string ExportPath { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "MapEditorReborn_CompiledSchematics");
+    public string ExportPath { get; set; } = DefaultExportPath;
 
     public bool ZipCompiledSchematics { get; set; } = false;
+
+    public bool HideUnityObjects { get; set; } = true;
 
     public static bool operator ==(Config config, Config other)
     {
@@ -33,10 +38,23 @@ public class Config
         if (ReferenceEquals(config, null) || ReferenceEquals(other, null))
             return false;
 
-        return config.OpenDirectoryAfterCompiling == other.OpenDirectoryAfterCompiling &&
-               config.ExportPath == other.ExportPath &&
-               config.ZipCompiledSchematics == other.ZipCompiledSchematics;
+        return config.HasSameSettings(other);
     }
 
     public static bool operator !=(Config config, Config other) => !(config == other);
+
+    public override bool Equals(object obj) => obj is Config other && HasSameSettings(other);
+
+    public override int GetHashCode() => HashCode.Combine(OpenDirectoryAfterCompiling, ExportPath, ZipCompiledSchematics, HideUnityObjects);
+
+    /// <summary>
+    /// Gets the directory where schematics are really saved, because the chosen one may not exist anymore.
+    /// </summary>
+    public string GetOutputPath() => Directory.Exists(ExportPath) ? ExportPath : DefaultExportPath;
+
+    public bool HasSameSettings(Config other) =>
+        OpenDirectoryAfterCompiling == other.OpenDirectoryAfterCompiling &&
+        ExportPath == other.ExportPath &&
+        ZipCompiledSchematics == other.ZipCompiledSchematics &&
+        HideUnityObjects == other.HideUnityObjects;
 }

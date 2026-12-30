@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0]
+- **Upstream Sync (`2026.12.28.3`):** Synced `Michal78900/SL-CustomObjects` (`a66df75`, `f2277fe`, `ae46d9a`, `8d930ad`, `be5237c`, `4881d94`, `50fbbbd`).
+- **Lockers (breaking format update):** Replaced `LockerItem` / `SerializableLockerItem` with `LockerLoot`, `LockerChamber`, and `LockerDefaults`, updated locker prefabs, and added `ExperimentalWeaponLocker`. Matches `FlaMapEditorReborn` `2026.12.29.1`.
+- **Doors & Speakers:** Added `DoorBlock` (`DoorType`, `DoorComponent`, `DoorEditor`, 18 door prefabs & models) and `SpeakerBlock` (`SpeakerComponent`, `SpeakerEditor`, `AudioFiles`).
+- **Schematic Manager & Animations:** Added the new Schematic Manager window (Export/Import tabs, export problem checks, SFTP upload/download via SSH.NET), editable imported animations (`AnimationConverter`, `AnimationRecovery`, `AnimationSource`, `AssetBundleDump`), and animated primitive color/visibility/collider export.
+- **Security Hardening:** Preserved root-prefix and filename validation for schematic export, animator loading, audio import, and SFTP download; added Zip Slip protection in `Decompiler.ImportZip()`; preserved `ProcessStartInfo` with `UseShellExecute = true` for opening directories.
+- **License & Tests:** Added MIT `LICENSE` and updated `README.md`. Updated `LockerComponentTests`, `LockerItemSerializationTests`, `ConfigTests`, and `AssetIntegrityTests`; added `DoorComponentTests` and `SpeakerComponentTests`.
+
 ## [0.3.0]
 - **Upstream 15.0 Sync:** Synced `Michal78900/SL-CustomObjects` (`a1aea8d`, `7b3a46a`, `7549298`, tag `2026.12.20`).
 - **Primitives (15.0):** Added `PrimitiveToyType` enum and 5 new primitive prefabs/meshes (`Cone`, `Triangle`, `TriangleSolid`, `Triangle90`, `Triangle90Solid`). Updated `PrimitiveComponent` and `RightClickMenuExtended`.

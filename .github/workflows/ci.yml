@@ -26,7 +26,16 @@ jobs:
 
           errors = []
 
-          # 1. Check brace/paren balance across C# files
+          # 1. Check brace/paren balance across C# files (strip strings/chars/comments in one pass)
+          token_re = re.compile(r'//[^\n]*|/\*.*?\*/|@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'', re.S)
+          def strip_literals_and_comments(text):
+              def repl(m):
+                  s = m.group(0)
+                  if s.startswith("//") or s.startswith("/*"):
+                      return ""
+                  return '""' if s.startswith('"') or s.startswith('@"') else "''"
+              return token_re.sub(repl, text)
+
           for root, _, files in os.walk("Assets"):
               for fn in files:
                   if not fn.endswith(".cs"):
@@ -34,9 +43,7 @@ jobs:
                   path = os.path.join(root, fn)
                   with open(path, "r", encoding="utf-8-sig") as fh:
                       src = fh.read()
-                  cleaned = re.sub(r"//.*", "", src)
-                  cleaned = re.sub(r"/\*.*?\*/", "", cleaned, flags=re.S)
-                  cleaned = re.sub(r'"(\\.|[^"\\])*"', '""', cleaned)
+                  cleaned = strip_literals_and_comments(src)
                   if cleaned.count("{") != cleaned.count("}"):
                       errors.append(f"Brace mismatch in {path}")
                   if cleaned.count("(") != cleaned.count(")"):
